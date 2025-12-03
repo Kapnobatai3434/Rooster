@@ -1,0 +1,38 @@
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=file:/app/data/maplewood_school.sqlite
+      - ACCESS_TOKEN_SECRET=${ACCESS_TOKEN_SECRET:-super_secret_access_token}
+      - REFRESH_TOKEN_SECRET=${REFRESH_TOKEN_SECRET:-super_secret_refresh_token}
+    volumes:
+      - server-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=http://localhost:3000
+    ports:
+      - "5173:3000"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  server-data:

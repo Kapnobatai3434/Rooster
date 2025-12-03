@@ -1,0 +1,211 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../prisma/generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum CourseType {
+  core
+  elective
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ENROLLED
+}
+
+enum StudentStatus {
+  active
+  inactive
+  graduated
+}
+
+enum CourseStatus {
+  passed
+  failed
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+model user {
+  id       Int      @id @default(autoincrement())
+  email    String   @unique
+  password String
+  role     UserRole
+
+  students   students? @relation(fields: [studentsId], references: [id])
+  studentsId Int?
+  teachers   teachers? @relation(fields: [teachersId], references: [id])
+  teachersId Int?
+
+  @@map("users")
+}
+
+model coursesections {
+  id         Int @id @default(autoincrement())
+  courseId   Int
+  sectionNum Int
+  teacherId  Int
+  roomId     Int
+  semesterId Int
+  capacity   Int @default(10)
+
+  course      courses       @relation(fields: [courseId], references: [id])
+  teacher     teachers      @relation(fields: [teacherId], references: [id])
+  room        classrooms    @relation(fields: [roomId], references: [id])
+  semester    semesters     @relation(fields: [semesterId], references: [id])
+  schedules   schedules[]
+  enrollments enrollments[]
+
+  @@unique([courseId, sectionNum, semesterId])
+}
+
+model schedules {
+  id        Int    @id @default(autoincrement())
+  sectionId Int
+  day       String
+  startTime String
+  endTime   String
+
+  section coursesections @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+}
+
+model enrollments {
+  id        Int              @id @default(autoincrement())
+  studentId Int
+  sectionId Int
+  status    EnrollmentStatus @default(PENDING)
+
+  student students       @relation(fields: [studentId], references: [id])
+  section coursesections @relation(fields: [sectionId], references: [id])
+
+  @@unique([studentId, sectionId])
+}
+
+model classrooms {
+  id             Int              @id @default(autoincrement())
+  name           String           @unique(map: "sqlite_autoindex_classrooms_1")
+  room_type_id   Int
+  capacity       Int?             @default(10)
+  equipment      String?
+  floor          Int?
+  created_at     DateTime?        @default(now())
+  room_types     room_types       @relation(fields: [room_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coursesections coursesections[]
+}
+
+model courses {
+  id                     Int                      @id @default(autoincrement())
+  code                   String                   @unique(map: "sqlite_autoindex_courses_1")
+  name                   String
+  description            String?
+  credits                Decimal
+  hours_per_week         Int
+  specialization_id      Int
+  prerequisite_id        Int?
+  course_type            String
+  grade_level_min        Int?
+  grade_level_max        Int?
+  semester_order         Int
+  created_at             DateTime?                @default(now())
+  courses                courses?                 @relation("coursesTocourses", fields: [prerequisite_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_courses          courses[]                @relation("coursesTocourses")
+  specializations        specializations          @relation(fields: [specialization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  student_course_history student_course_history[]
+  coursesections         coursesections[]
+
+  @@index([semester_order], map: "idx_courses_semester_order")
+  @@index([prerequisite_id], map: "idx_courses_prerequisite")
+  @@index([specialization_id], map: "idx_courses_specialization")
+}
+
+model room_types {
+  id              Int               @id @default(autoincrement())
+  name            String            @unique(map: "sqlite_autoindex_room_types_1")
+  description     String?
+  classrooms      classrooms[]
+  specializations specializations[]
+}
+
+model semesters {
+  id                     Int                      @id @default(autoincrement())
+  name                   String
+  year                   Int
+  order_in_year          Int
+  start_date             DateTime?
+  end_date               DateTime?
+  is_active              Boolean?                 @default(false)
+  created_at             DateTime?                @default(now())
+  student_course_history student_course_history[]
+  coursesections         coursesections[]
+
+  @@unique([name, year], map: "sqlite_autoindex_semesters_1")
+  @@index([order_in_year, year], map: "idx_semesters_order_year")
+}
+
+model specializations {
+  id           Int         @id @default(autoincrement())
+  name         String      @unique(map: "sqlite_autoindex_specializations_1")
+  room_type_id Int
+  description  String?
+  courses      courses[]
+  room_types   room_types? @relation(fields: [room_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  teachers     teachers[]
+}
+
+model student_course_history {
+  id          Int       @id @default(autoincrement())
+  student_id  Int
+  course_id   Int
+  semester_id Int
+  status      String
+  created_at  DateTime? @default(now())
+  semesters   semesters @relation(fields: [semester_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  courses     courses   @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  students    students  @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([student_id, course_id, semester_id], map: "sqlite_autoindex_student_course_history_1")
+  @@index([semester_id], map: "idx_student_course_history_semester")
+  @@index([course_id], map: "idx_student_course_history_course")
+  @@index([student_id], map: "idx_student_course_history_student")
+}
+
+model students {
+  id                       Int                      @id @default(autoincrement())
+  first_name               String
+  last_name                String
+  email                    String?                  @unique(map: "sqlite_autoindex_students_1")
+  grade_level              Int
+  enrollment_year          Int
+  expected_graduation_year Int?
+  status                   String?                  @default("active")
+  created_at               DateTime?                @default(now())
+  student_course_history   student_course_history[]
+  user                     user[]
+  enrollments              enrollments[]
+
+  @@index([grade_level], map: "idx_students_grade_level")
+}
+
+model teachers {
+  id                Int              @id @default(autoincrement())
+  first_name        String
+  last_name         String
+  specialization_id Int
+  email             String?          @unique(map: "sqlite_autoindex_teachers_1")
+  max_daily_hours   Int?             @default(4)
+  created_at        DateTime?        @default(now())
+  specializations   specializations  @relation(fields: [specialization_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user              user[]
+  coursesections    coursesections[]
+
+  @@index([specialization_id], map: "idx_teachers_specialization")
+}
